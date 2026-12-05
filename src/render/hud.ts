@@ -13,6 +13,21 @@ interface Msg {
 }
 
 const FONT = '"Barlow Condensed", "Bahnschrift", "Arial Narrow", sans-serif';
+/** Înlocuiește tastele din mesaje cu butoanele controllerului. */
+const PAD_TEXT: [RegExp, string][] = [
+  [/W\/S: accelerezi și frânezi, A\/D: direcția\./, 'RT/LT: accelerezi și frânezi, maneta stângă: direcția.'],
+  [/Apasă E(?![a-zăîâșț])/g, 'Apasă A'],
+  [/apasă E(?![a-zăîâșț])/g, 'apasă A'],
+  [/\(C\)/g, '(B)'],
+  [/cu F(?![a-zăîâșț])/g, 'cu Y'],
+  [/Harta mare: M\./, 'Harta mare: butonul Vizualizare.'],
+];
+
+export function padText(t: string): string {
+  for (const [re, rep] of PAD_TEXT) t = t.replace(re, rep);
+  return t;
+}
+
 const TONE: Record<Msg['tone'], string> = { info: '#e8e4d4', radio: '#a9e38a', warn: '#ff8a6a', good: '#ffd56a' };
 
 function rr(x: CanvasRenderingContext2D, X: number, Y: number, W: number, H: number, r: number) {
@@ -47,6 +62,8 @@ export class Hud {
   private fog: HTMLCanvasElement;
   private fogT = 0;
   mapOpen = false;
+  /** se joacă cu controllerul: texte de ajutor pentru butoane și HUD mai mare */
+  padMode = false;
 
   constructor() {
     this.fog = document.createElement('canvas');
@@ -63,7 +80,7 @@ export class Hud {
 
   onEvent(e: GEvent, time: number) {
     if (e.type === 'msg') {
-      this.msgs.push({ text: e.text, tone: e.tone, t: time });
+      this.msgs.push({ text: this.padMode ? padText(e.text) : e.text, tone: e.tone, t: time });
       if (this.msgs.length > 4) this.msgs.shift();
     } else if (e.type === 'pickup') {
       this.toasts.push({ text: e.label, tone: 'good', t: time });
@@ -96,7 +113,7 @@ export class Hud {
       this.updateFog(g);
     }
     const p = g.player;
-    const ui = Math.max(0.8, Math.min(1.25, W / 1400));
+    const ui = Math.max(0.8, Math.min(1.4, (W / 1400) * (this.padMode ? 1.15 : 1)));
 
     // ---- obiective (stânga sus)
     x.save();
@@ -234,7 +251,13 @@ export class Hud {
       x.fillRect(-196, -42, 180 * Math.max(0, hp), 8);
       x.fillStyle = '#8a8a7a';
       x.font = `500 12px ${FONT}`;
-      x.fillText(p.vehicle.kind === 'jeep' ? 'Clic: mitraliera montată · Spațiu: frână · E: cobori' : 'Spațiu: frână · E: cobori', -16, -16);
+      x.fillText(
+        this.padMode
+          ? (p.vehicle.kind === 'jeep' ? 'RT accel. · LT frână · RB mitraliera · B frâna de mână · A cobori' : 'RT accelerezi · LT frânezi · B frâna de mână · A cobori')
+          : p.vehicle.kind === 'jeep' ? 'Clic: mitraliera montată · Spațiu: frână · E: cobori' : 'Spațiu: frână · E: cobori',
+        -16,
+        -16,
+      );
     } else {
       const w = currentWeapon(p);
       const def = WEAPONS[w];
@@ -288,7 +311,7 @@ export class Hud {
       x.textAlign = 'right';
       x.fillStyle = '#c9c4ae';
       x.font = `600 13px ${FONT}`;
-      x.fillText(`G grenade ${p.grenades}   H truse ${p.medkits}${p.charges ? `   explozivi ${p.charges}` : ''}`, -16, -104);
+      x.fillText(this.padMode ? `RB grenade ${p.grenades}   ▲ truse ${p.medkits}${p.charges ? `   explozivi ${p.charges}` : ''}` : `G grenade ${p.grenades}   H truse ${p.medkits}${p.charges ? `   explozivi ${p.charges}` : ''}`, -16, -104);
     }
     x.restore();
     x.textAlign = 'left';
@@ -302,12 +325,12 @@ export class Hud {
       x.fillStyle = 'rgba(10,14,10,0.72)';
       rr(x, bx, by, tw + 54 * ui, 34 * ui, 6);
       x.fill();
-      x.fillStyle = '#c9b77a';
-      rr(x, bx + 6 * ui, by + 6 * ui, 22 * ui, 22 * ui, 4);
+      x.fillStyle = this.padMode ? '#5fb83a' : '#c9b77a';
+      rr(x, bx + 6 * ui, by + 6 * ui, 22 * ui, 22 * ui, this.padMode ? 11 * ui : 4);
       x.fill();
       x.fillStyle = '#14160f';
       x.textAlign = 'center';
-      x.fillText('E', bx + 17 * ui, by + 23 * ui);
+      x.fillText(this.padMode ? 'A' : 'E', bx + 17 * ui, by + 23 * ui);
       x.textAlign = 'left';
       x.fillStyle = '#f3eed8';
       x.fillText(txt, bx + 38 * ui, by + 23 * ui);

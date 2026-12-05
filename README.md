@@ -35,6 +35,22 @@ Joc de acțiune open world văzut de sus, în junglă. Ești ultimul ranger dint
 | V | conurile de vedere |
 | Esc | pauză |
 
+## Controller (Xbox)
+
+Jocul merge și cu controllerul, de exemplu în Edge pe Xbox: deschizi link-ul și apeși orice buton pe controller.
+
+| Buton | Acțiune |
+|---|---|
+| Maneta stângă (clic: sprint) | mers |
+| Maneta dreaptă | țintire, cu ajutor ușor spre inamicul cel mai aliniat |
+| RT / LT | foc / privești departe (în vehicul: accelerezi / frânezi) |
+| A | interacțiune, alegere în meniu |
+| B | ghemuit, înapoi în meniu (în vehicul: frâna de mână) |
+| X / Y | reîncarci / cuțitul |
+| RB / LB | grenadă (în jeep: mitraliera) / schimbi arma |
+| Săgeata sus / jos | trusă medicală / conurile de vedere |
+| Vizualizare / Meniu | harta / pauză |
+
 ## Dezvoltare
 
 ```

@@ -448,3 +448,22 @@ kbd {
   color: var(--muted);
   text-transform: uppercase;
 }
+
+.pad-hint {
+  color: #a9e38a;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+body.pad-nav button:focus,
+body.pad-nav input:focus {
+  outline: 3px solid #f1e3a8;
+  outline-offset: 3px;
+  box-shadow: 0 0 24px rgba(241, 227, 168, 0.35);
+}
+
+body.pad-nav .mcard:focus {
+  border-color: var(--gold);
+  background: rgba(30, 36, 22, 0.95);
+  transform: translateY(-2px);
+}

@@ -1,7 +1,9 @@
 import './style.css';
 import { Sound } from './audio';
 import { dist } from './core/math';
+import { BTN, PadReader, nextFocus, padToInput, type PadAim } from './gamepad';
 import { DIFFICULTY, Game } from './game/game';
+import { currentWeapon } from './game/player';
 import { MISSIONS, grade } from './game/missions';
 import { emptyInput, type GEvent, type Input } from './game/types';
 import { WEAPONS } from './game/weapons';
@@ -33,8 +35,33 @@ let endT = -1;
 const held = new Set<string>();
 const pressed = new Set<string>();
 const mouse = { x: 0, y: 0, down: false, right: false, clicked: false, wheel: 0 };
+const pad = new PadReader();
+const padAim: PadAim = { angle: -Math.PI / 2, sprint: false };
+let padLookFar = false;
+/** punctul țintit cu controllerul, în coordonatele lumii */
+let padAimWorld = { x: 0, y: 0 };
+let navT = 0;
+let padWasConnected = false;
+// Edge pe Xbox: controllerul merge la joc, nu la cursorul emulat
+if (typeof navigator !== 'undefined' && 'gamepadInputEmulation' in navigator) {
+  try {
+    (navigator as unknown as { gamepadInputEmulation: string }).gamepadInputEmulation = 'gamepad';
+  } catch {
+    // nesuportat
+  }
+}
+
+function usePointer() {
+  // pe console, cursorul emulat de controller trimite și el mișcări de mouse
+  if (performance.now() - pad.lastAct < 700) return;
+  if (pad.active) {
+    pad.active = false;
+    document.body.classList.remove('pad-nav');
+  }
+}
 
 window.addEventListener('keydown', (e) => {
+  usePointer();
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab'].includes(e.code)) e.preventDefault();
   if (!e.repeat) pressed.add(e.code);
   held.add(e.code);
@@ -58,10 +85,12 @@ window.addEventListener('blur', () => {
   if (mode === 'play') setMode('pause');
 });
 canvas.addEventListener('mousemove', (e) => {
+  if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) usePointer();
   mouse.x = e.clientX;
   mouse.y = e.clientY;
 });
 canvas.addEventListener('mousedown', (e) => {
+  usePointer();
   sound.init();
   if (e.button === 0) {
     mouse.down = true;
@@ -104,6 +133,135 @@ function buildInput(): Input {
   return inp;
 }
 
+function padTargets(): { x: number; y: number }[] {
+  const p = game.player;
+  const px = p.vehicle ? p.vehicle.x : p.x, py = p.vehicle ? p.vehicle.y : p.y;
+  const out: { x: number; y: number }[] = [];
+  for (const e of game.enemies) {
+    if (e.dead || (e.vehicle && e.vehicle.kind === 'truck')) continue;
+    if (Math.abs(e.x - px) > 900 || Math.abs(e.y - py) > 900) continue;
+    if (game.grid.losOpacity(px, py, e.x, e.y) >= 0.6) continue;
+    out.push({ x: e.x, y: e.y });
+  }
+  return out;
+}
+
+function buildPadInput(): Input {
+  const p = game.player;
+  const v = p.vehicle;
+  const { input, lookFar } = padToInput(pad, padAim, {
+    px: v ? v.x : p.x,
+    py: v ? v.y : p.y,
+    inVehicle: !!v,
+    jeep: !!v && v.kind === 'jeep',
+    targets: padTargets(),
+    range: WEAPONS[v ? 'mounted' : currentWeapon(p)].range,
+  });
+  padLookFar = lookFar;
+  padAimWorld = { x: input.aimX, y: input.aimY };
+  return input;
+}
+
+/** Butoane globale ale controllerului: pauză, hartă, conuri. */
+function padGlobal() {
+  if (!pad.connected) return;
+  if (pad.pressed(BTN.MENU)) {
+    if (mode === 'play') {
+      hud.mapOpen = false;
+      setMode('pause');
+      return;
+    }
+    if (mode === 'pause') {
+      setMode('play');
+      return;
+    }
+  }
+  if (mode === 'play') {
+    if (pad.pressed(BTN.VIEW)) hud.mapOpen = !hud.mapOpen;
+    if (hud.mapOpen && pad.pressed(BTN.B)) hud.mapOpen = false;
+    if (pad.pressed(BTN.DOWN)) {
+      renderer.showCones = !renderer.showCones;
+      save.cones = renderer.showCones;
+      writeSave(save);
+    }
+  }
+}
+
+function currentScreen(): HTMLElement | null {
+  if (!$('help').classList.contains('hidden')) return $('help');
+  if (mode === 'menu') return $('menu');
+  if (mode === 'brief') return $('brief');
+  if (mode === 'pause') return $('pause');
+  if (mode === 'end') return $('end');
+  return null;
+}
+
+function focusables(scr: HTMLElement): HTMLElement[] {
+  return Array.from(scr.querySelectorAll<HTMLElement>('button, input')).filter((el) => el.offsetParent !== null && !el.classList.contains('locked'));
+}
+
+function focusDefault() {
+  if (!pad.active) return;
+  const scr = currentScreen();
+  if (!scr) return;
+  document.body.classList.add('pad-nav');
+  const pick =
+    scr.id === 'help' ? $('b-help-close')
+    : scr.id === 'menu' ? scr.querySelector<HTMLElement>('.mcard:not(.locked)')
+    : scr.id === 'brief' ? document.getElementById('b-go')
+    : scr.id === 'pause' ? $('b-resume')
+    : document.getElementById('b-next') ?? document.getElementById('b-retry');
+  (pick ?? focusables(scr)[0])?.focus();
+}
+
+/** Navigare cu controllerul prin meniuri. */
+function padMenu(dt: number) {
+  const scr = currentScreen();
+  if (!scr || !pad.connected) return;
+  if (pad.activity()) document.body.classList.add('pad-nav');
+  const items = focusables(scr);
+  const active = document.activeElement as HTMLElement | null;
+  const inScr = !!active && items.includes(active);
+  let dx = (pad.pressed(BTN.RIGHT) ? 1 : 0) - (pad.pressed(BTN.LEFT) ? 1 : 0);
+  let dy = (pad.pressed(BTN.DOWN) ? 1 : 0) - (pad.pressed(BTN.UP) ? 1 : 0);
+  const [lx, ly] = pad.stick(true);
+  navT -= dt;
+  if (!dx && !dy && Math.hypot(lx, ly) > 0.6) {
+    if (navT <= 0) {
+      navT = 0.22;
+      if (Math.abs(lx) > Math.abs(ly)) dx = Math.sign(lx);
+      else dy = Math.sign(ly);
+    }
+  } else if (Math.hypot(lx, ly) < 0.3) navT = 0;
+  if (dx || dy) {
+    if (!inScr) focusDefault();
+    else {
+      const centers = items.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      const ar = active!.getBoundingClientRect();
+      const i = nextFocus(centers, { x: ar.left + ar.width / 2, y: ar.top + ar.height / 2 }, dx, dy);
+      if (i >= 0) {
+        items[i].focus();
+        items[i].scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+  if (pad.pressed(BTN.A)) {
+    sound.init();
+    if (inScr) active!.click();
+    else focusDefault();
+  } else if (pad.pressed(BTN.B)) {
+    if (scr.id === 'help') {
+      $('help').classList.add('hidden');
+      focusDefault();
+    } else if (scr.id === 'brief') setMode('menu');
+    else if (scr.id === 'pause') setMode('play');
+    else if (scr.id === 'end') toMenu();
+  }
+}
+
 function consumePressed() {
   pressed.clear();
   mouse.clicked = false;
@@ -130,6 +288,8 @@ function setMode(m: Mode) {
   held.clear();
   mouse.down = false;
   if (m !== 'play') sound.setEngine(null, 0, 0);
+  if (m === 'play') (document.activeElement as HTMLElement | null)?.blur?.();
+  else focusDefault();
 }
 
 function renderDiff() {
@@ -350,13 +510,32 @@ function step(now: number) {
   last = now;
   const t = now / 1000;
   spottedCd -= dt;
+  // în joc citim controllerul doar în cadrele în care rulează logica, ca să nu pierdem apăsări
+  const willStep = acc + dt >= STEP;
+  if (mode !== 'play' || willStep) {
+    pad.poll();
+    if (pad.connected && !padWasConnected) {
+      hud.onEvent({ type: 'msg', text: 'Controller conectat. Meniu: pauză, Vizualizare: harta.', tone: 'info' }, game.time);
+      $('pad-hint').classList.remove('hidden');
+    }
+    if (!pad.connected && padWasConnected) {
+      $('pad-hint').classList.add('hidden');
+      pad.active = false;
+      document.body.classList.remove('pad-nav');
+    }
+    padWasConnected = pad.connected;
+    padGlobal();
+    if (mode !== 'play') padMenu(dt);
+  }
+  hud.padMode = pad.active;
   if (mode === 'play' || mode === 'menu' || mode === 'brief' || (mode === 'end' && endT >= 0)) {
     acc += dt;
     let first = true;
+    const frameInput = mode === 'play' && !hud.mapOpen && acc >= STEP ? (pad.active && pad.connected ? buildPadInput() : buildInput()) : null;
     while (acc >= STEP) {
       acc -= STEP;
-      if (mode === 'play' && !hud.mapOpen) {
-        const inp = buildInput();
+      if (mode === 'play' && !hud.mapOpen && frameInput) {
+        const inp = { ...frameInput };
         if (!first) {
           inp.firePressed = false;
           inp.reload = inp.interact = inp.knife = inp.grenade = inp.crouch = inp.heal = false;
@@ -382,11 +561,12 @@ function step(now: number) {
     sound.tick(dt, game.heat);
   } else sound.tick(dt, 0);
   const demo = mode === 'menu' || mode === 'brief' ? demoTarget(dt) : undefined;
-  renderer.updateCamera(dt, mouse, mouse.right && mode === 'play', demo);
+  const pointer = pad.active && mode === 'play' ? renderer.worldToScreen(padAimWorld.x, padAimWorld.y) : mouse;
+  renderer.updateCamera(dt, pointer, (pad.active ? padLookFar : mouse.right) && mode === 'play', demo);
   renderer.fx.ambient(game, dt, renderer.view);
   renderer.fx.update(dt);
   renderer.draw(t, !!demo);
-  if (mode === 'play' || mode === 'pause' || mode === 'end') hud.draw(game, renderer, mouse, t);
+  if (mode === 'play' || mode === 'pause' || mode === 'end') hud.draw(game, renderer, pointer, t);
 }
 
 // ---------- pornire ----------
@@ -432,9 +612,20 @@ function bindUi() {
       renderDiff();
     };
   }
-  $('b-help').onclick = () => $('help').classList.remove('hidden');
-  $('b-help2').onclick = () => $('help').classList.remove('hidden');
-  $('b-help-close').onclick = () => $('help').classList.add('hidden');
+  const openHelp = () => {
+    $('help').classList.remove('hidden');
+    focusDefault();
+  };
+  $('b-help').onclick = openHelp;
+  $('b-help2').onclick = openHelp;
+  $('b-help-close').onclick = () => {
+    $('help').classList.add('hidden');
+    focusDefault();
+  };
+  $('b-full').onclick = () => {
+    if (document.fullscreenElement) void document.exitFullscreen?.();
+    else void document.documentElement.requestFullscreen?.().catch(() => undefined);
+  };
   $('b-resume').onclick = () => setMode('play');
   $('b-restart').onclick = () => startMission(missionIdx);
   $('b-quit').onclick = () => toMenu();
