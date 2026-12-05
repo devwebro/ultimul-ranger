@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { passWalk } from '../src/core/grid';
+import { passBoat, passDrive, passWalk } from '../src/core/grid';
 import { dist, type Vec } from '../src/core/math';
 import { Game } from '../src/game/game';
 import { MISSIONS } from '../src/game/missions';
 import { emptyInput, type Input } from '../src/game/types';
+import { VEH } from '../src/game/vehicles';
 import { generateWorld } from '../src/world/gen';
 
 const world = generateWorld();
@@ -169,6 +170,40 @@ describe('misiunile', () => {
 });
 
 describe('fizică', () => {
+  it('vehiculele parcate stau pe dale pe care pot merge și nu sar când urci în ele', () => {
+    for (let mi = 0; mi < MISSIONS.length; mi++) {
+      const g = new Game(world, mi, 2);
+      g.godMode = true;
+      g.enemies = [];
+      for (const v of g.vehicles) {
+        if (v.route) continue;
+        const pass = v.kind === 'boat' ? passBoat : passDrive;
+        expect(g.grid.clearLine(v.x, v.y, v.x, v.y, pass, VEH[v.kind].r), `${MISSIONS[mi].name}: ${v.kind} parcat greșit`).toBe(true);
+      }
+      const atv = g.vehicles.find((v) => v.kind === 'atv' && !v.route);
+      if (!atv) continue;
+      if (g.player.vehicle) {
+        g.player.vehicle.driver = null;
+        g.player.vehicle = null;
+      }
+      g.player.x = atv.x;
+      g.player.y = atv.y;
+      g.enterVehicle(atv);
+      let maxJump = 0;
+      for (let i = 0; i < 240; i++) {
+        const inp = emptyInput();
+        inp.my = -1;
+        inp.mx = Math.sin(i / 20);
+        inp.aimX = atv.x + 100;
+        inp.aimY = atv.y;
+        const ox = atv.x, oy = atv.y;
+        g.update(1 / 60, inp);
+        maxJump = Math.max(maxJump, Math.hypot(atv.x - ox, atv.y - oy));
+      }
+      expect(maxJump, MISSIONS[mi].name).toBeLessThan(12);
+    }
+  });
+
   it('jeepul condus haotic nu iese din hartă și nu dă NaN', () => {
     const g = new Game(world, 5, 1);
     g.godMode = true;
