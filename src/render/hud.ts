@@ -112,7 +112,7 @@ export class Hud {
     x.fill();
     x.fillStyle = '#c9b77a';
     x.font = `700 12px ${FONT}`;
-    x.fillText(`MISIUNEA ${g.missionIndex + 1}  ·  ${g.mission.name.toUpperCase()}`, 28, y + 22);
+    x.fillText(`MISIUNEA ${g.missionIndex + 1}  ·  ${g.mission.name.toUpperCase()}  ·  ${g.diff.name.toUpperCase()}`, 28, y + 22);
     const mm = Math.floor(g.time / 60), ss = Math.floor(g.time % 60);
     x.textAlign = 'right';
     x.fillStyle = '#8a8a7a';

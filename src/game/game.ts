@@ -11,6 +11,41 @@ import { VEH, updateVehicle } from './vehicles';
 import { AMMO_MAX, AMMO_NAME, WEAPONS, type AmmoType, type WeaponDef, type WeaponId } from './weapons';
 
 export type TimeOfDay = 'day' | 'dusk' | 'night' | 'dawn';
+
+export type Difficulty = 'easy' | 'normal' | 'hard';
+
+export interface DiffDef {
+  name: string;
+  desc: string;
+  /** cât din dauna gloanțelor primește eroul */
+  dmg: number;
+  /** cât din dauna exploziilor și a loviturilor de vehicul */
+  explosive: number;
+  /** cadența de tragere a inamicilor */
+  fireRate: number;
+  /** dispersie suplimentară a gloanțelor inamice */
+  spread: number;
+  /** timp de reacție suplimentar */
+  react: number;
+  /** cât de repede te observă */
+  detect: number;
+  /** cât durează până dau alarma prin radio */
+  alarm: number;
+  /** intervalul dintre întăriri */
+  reinforce: number;
+  /** viața inamicilor */
+  hp: number;
+  /** truse medicale în plus la start */
+  medkits: number;
+  /** viața se reface singură până la această valoare */
+  regenCap: number;
+}
+
+export const DIFFICULTY: Record<Difficulty, DiffDef> = {
+  easy: { name: 'Recrut', desc: 'Inamici lenți și impreciși, viața se reface parțial.', dmg: 0.17, explosive: 0.45, fireRate: 0.42, spread: 0.12, react: 0.7, detect: 0.6, alarm: 1.8, reinforce: 1.7, hp: 0.8, medkits: 2, regenCap: 60 },
+  normal: { name: 'Soldat', desc: 'Echilibrat: lupta deschisă e periculoasă, stealth-ul e răsplătit.', dmg: 0.26, explosive: 0.7, fireRate: 0.5, spread: 0.095, react: 0.35, detect: 0.8, alarm: 1.3, reinforce: 1.3, hp: 0.9, medkits: 1, regenCap: 0 },
+  hard: { name: 'Veteran', desc: 'Inamici rapizi și preciși. Câteva gloanțe te doboară.', dmg: 0.42, explosive: 1, fireRate: 0.6, spread: 0.07, react: 0, detect: 1, alarm: 1, reinforce: 1, hp: 1, medkits: 0, regenCap: 0 },
+};
 export const VIEW_MUL: Record<TimeOfDay, number> = { day: 1, dusk: 0.78, dawn: 0.85, night: 0.3 };
 
 interface Delayed {
@@ -73,7 +108,13 @@ export class Game {
   flags: Record<string, number> = {};
   shake = 0;
 
-  constructor(world: World, missionIndex: number, seed = 1) {
+  difficulty: Difficulty;
+  diff: DiffDef;
+  private lastHurt = -99;
+
+  constructor(world: World, missionIndex: number, seed = 1, difficulty: Difficulty = 'normal') {
+    this.difficulty = difficulty;
+    this.diff = DIFFICULTY[difficulty];
     this.world = world;
     this.grid = world.grid;
     this.missionIndex = missionIndex;
@@ -101,7 +142,7 @@ export class Game {
     for (const [k, v] of Object.entries(lo.ammo ?? {})) p.ammo[k as AmmoType] = v as number;
     p.grenades = lo.grenades ?? 0;
     p.charges = lo.charges ?? 0;
-    p.medkits = lo.medkits ?? 0;
+    p.medkits = (lo.medkits ?? 0) + this.diff.medkits;
     p.armor = lo.armor ?? 0;
 
     this.grid.propBlock.fill(0);
@@ -190,7 +231,8 @@ export class Game {
   }
 
   spawnEnemy(kind: EnemyKind, x: number, y: number, angle: number, opts: { weapon?: WeaponId; patrol?: Vec[]; tag?: string; base?: string | null } = {}): Enemy {
-    const st = ENEMY_STATS[kind];
+    const st0 = ENEMY_STATS[kind];
+    const st = { ...st0, hp: Math.round(st0.hp * (this.diff?.hp ?? 1)) };
     let weapon: WeaponId = opts.weapon ?? 'rifle';
     if (!opts.weapon) {
       if (kind === 'soldier') {
@@ -400,7 +442,7 @@ export class Game {
     } else this.alarmCalm = 0;
     this.reinforceT -= dt;
     if (this.reinforceT <= 0) {
-      this.reinforceT = this.heat >= 3 ? 30 : 45;
+      this.reinforceT = (this.heat >= 3 ? 30 : 45) * this.diff.reinforce;
       if (this.reinforcements < 18) this.spawnReinforcement();
     }
   }
@@ -589,7 +631,7 @@ export class Game {
   damagePlayer(dmg: number, fx: number, fy: number, direct = false) {
     const p = this.player;
     if (p.dead || this.godMode || this.state !== 'playing') return;
-    let d = direct ? dmg : dmg * 0.42;
+    let d = dmg * (direct ? this.diff.explosive : this.diff.dmg);
     if (p.armor > 0) {
       const a = Math.min(p.armor, d * 0.6);
       p.armor -= a;
@@ -597,6 +639,7 @@ export class Game {
     }
     p.hp -= d;
     p.hurtT = 0.45;
+    this.lastHurt = this.time;
     this.stats.damage += d;
     this.emit({ type: 'hit', x: p.x, y: p.y, angle: Math.atan2(p.y - fy, p.x - fx), blood: true, player: true });
     if (p.hp <= 0) {
@@ -632,7 +675,7 @@ export class Game {
       if (e.state !== 'combat' && e.state !== 'flee' && e.state !== 'alarm') {
         e.state = 'combat';
         e.stateT = 0;
-        e.reactT = 0.4;
+        e.reactT = 0.4 + this.diff.react;
         this.emit({ type: 'spotted', x: e.x, y: e.y });
       }
       this.shout(e);
@@ -1301,6 +1344,8 @@ export class Game {
       }
     }
     this.player.cover = this.computeCover();
+    const pl = this.player;
+    if (this.diff.regenCap > 0 && !pl.dead && pl.hp < this.diff.regenCap && this.time - this.lastHurt > 6) pl.hp = Math.min(this.diff.regenCap, pl.hp + 4 * dt);
     updatePlayer(this, input, dt);
     const it = this.findInteraction();
     this.prompt = it ? it.label : null;

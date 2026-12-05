@@ -389,3 +389,62 @@ kbd {
 .no {
   color: #c97a6a;
 }
+
+.diff-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.diff-label {
+  color: var(--gold);
+  text-transform: uppercase;
+  letter-spacing: 0.2em;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.seg {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.seg button {
+  font-family: var(--font);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 8px 18px;
+  background: rgba(14, 19, 14, 0.85);
+  color: var(--muted);
+  border: none;
+  border-right: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.seg button:last-child {
+  border-right: none;
+}
+
+.seg button.on {
+  background: linear-gradient(180deg, #a8975c, #7c6c3b);
+  color: #151509;
+}
+
+.diff-desc {
+  color: #cfc8b0;
+  font-size: 17px;
+}
+
+.mcard .gdiff {
+  display: block;
+  font-family: var(--font);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  text-transform: uppercase;
+}

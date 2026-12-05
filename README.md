@@ -11,6 +11,7 @@ Joc de acțiune open world văzut de sus, în junglă. Ești ultimul ranger dint
 - Alarme: soldații fug la sirene, ofițerii cer întăriri prin radio, vin camioane și jeepuri cu mitraliere.
 - Arsenal: cuțit, pistol cu amortizor, pistol, pistol-mitralieră, pușcă de asalt, pușcă cu alice, lunetă, arc, mitralieră, lansator de rachete, grenade, explozivi. Armele se iau și de la inamicii doborâți.
 - Vehicule: jeep cu mitralieră montată, ATV, camion, barcă.
+- 3 niveluri de dificultate: Recrut (inamici lenți și impreciși, viața se reface parțial), Soldat și Veteran.
 - 6 misiuni: ziua, la amurg, noaptea cu ploaie și în zori, cu obiective bonus și note.
 - Grafică și sunet generate integral din cod (Canvas 2D și WebAudio), fără imagini.
 

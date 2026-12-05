@@ -2,6 +2,7 @@ export interface Best {
   grade: string;
   score: number;
   time: number;
+  diff?: string;
 }
 
 export interface SaveData {
@@ -10,13 +11,14 @@ export interface SaveData {
   sound: boolean;
   music: boolean;
   cones: boolean;
+  difficulty: 'easy' | 'normal' | 'hard';
 }
 
 const KEY = 'ultimul-ranger-v1';
 const ORDER = ['D', 'C', 'B', 'A', 'S'];
 
 export function loadSave(): SaveData {
-  const def: SaveData = { unlocked: 1, best: {}, sound: true, music: true, cones: true };
+  const def: SaveData = { unlocked: 1, best: {}, sound: true, music: true, cones: true, difficulty: 'normal' };
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return def;

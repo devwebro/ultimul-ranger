@@ -63,7 +63,7 @@ function perceive(g: Game, e: Enemy, dt: number) {
   }
   if (best > 0.03 && tgt) {
     e.target = tgt;
-    const rate = e.kind === 'officer' ? 2.7 : e.kind === 'dog' ? 3 : 2.2;
+    const rate = (e.kind === 'officer' ? 2.7 : e.kind === 'dog' ? 3 : 2.2) * g.diff.detect;
     if (e.state === 'combat' || e.state === 'alarm') {
       e.aware = 1;
       e.canSee = true;
@@ -89,7 +89,7 @@ function enterCombat(g: Game, e: Enemy) {
   if (e.state !== 'search' && e.state !== 'suspicious') e.prevState = e.state;
   e.state = 'combat';
   e.stateT = 0;
-  e.reactT = e.kind === 'sniper' ? 1.1 : 0.35 + g.rng.range(0, 0.35);
+  e.reactT = (e.kind === 'sniper' ? 1.1 : 0.35 + g.rng.range(0, 0.35)) + g.diff.react;
   e.aware = 1;
   if (e.target) {
     e.lastKnown = { ...e.target };
@@ -162,7 +162,7 @@ function fireAt(g: Game, e: Enemy, tgt: Vec) {
   const p = g.player;
   const moving = p.moving > 0.3 ? 0.035 : 0;
   const fresh = e.stateT < 1.2 ? 0.05 : 0;
-  const spread = (e.kind === 'sniper' ? 0.014 : def.spread + 0.07) + moving + fresh;
+  const spread = (e.kind === 'sniper' ? 0.014 + (g.diff.spread - 0.07) * 0.3 : def.spread + g.diff.spread) + moving + fresh;
   const base = Math.atan2(tgt.y - e.y, tgt.x - e.x);
   for (let i = 0; i < def.pellets; i++) {
     const r = (g.rng.next() + g.rng.next() - 1) * spread;
@@ -170,7 +170,7 @@ function fireAt(g: Game, e: Enemy, tgt: Vec) {
   }
   e.mag--;
   e.muzzleT = 0.06;
-  e.cooldown = 1 / (def.rate * 0.6);
+  e.cooldown = 1 / (def.rate * g.diff.fireRate);
   if (def.auto) {
     e.burst--;
     if (e.burst <= 0) {
@@ -239,7 +239,7 @@ function mounted(g: Game, e: Enemy, dt: number) {
   if (e.aware >= 1 && e.state !== 'combat') {
     e.state = 'combat';
     e.stateT = 0;
-    e.reactT = 0.6;
+    e.reactT = 0.6 + g.diff.react;
     g.emit({ type: 'spotted', x: e.x, y: e.y });
     g.shout(e);
   }
@@ -254,7 +254,7 @@ function mounted(g: Game, e: Enemy, dt: number) {
   }
   if (!g.alarm) {
     e.alarmT += dt;
-    if (e.alarmT > 6) g.raiseAlarm(e.x, e.y, 'radio');
+    if (e.alarmT > 6 * g.diff.alarm) g.raiseAlarm(e.x, e.y, 'radio');
   }
   if (e.seat === 'gunner') {
     if (e.canSee && e.target) {
@@ -266,10 +266,10 @@ function mounted(g: Game, e: Enemy, dt: number) {
       if (e.reactT <= 0 && Math.abs(angDiff(v.turretAngle, a)) < 0.15 && v.mountedCd <= 0) {
         const def = WEAPONS.mounted;
         const tx = v.x - Math.cos(v.angle) * 8, ty = v.y - Math.sin(v.angle) * 8;
-        const r = (g.rng.next() + g.rng.next() - 1) * (def.spread + 0.04);
+        const r = (g.rng.next() + g.rng.next() - 1) * (def.spread + 0.04 + (g.diff.spread - 0.07));
         g.spawnBullet(tx, ty, v.turretAngle + r, def, 'enemy', e.id);
         e.burst--;
-        v.mountedCd = e.burst <= 0 ? 0.9 : 1 / (def.rate * 0.7);
+        v.mountedCd = e.burst <= 0 ? 0.9 : 1 / (def.rate * 0.7 * (g.diff.fireRate / 0.6));
         if (e.burst <= 0) e.burst = 5 + g.rng.int(0, 4);
         g.noise(v.x, v.y, def.noise * 0.8, 'shot', 'enemy');
         g.emit({ type: 'shot', x: tx + Math.cos(v.turretAngle) * 26, y: ty + Math.sin(v.turretAngle) * 26, weapon: 'mounted', angle: v.turretAngle, team: 'enemy' });
@@ -458,7 +458,7 @@ function combat(g: Game, e: Enemy, dt: number) {
       }
     }
     e.alarmT += dt;
-    const limit = e.kind === 'officer' ? 3.5 : e.kind === 'boss' ? 2 : 10;
+    const limit = (e.kind === 'officer' ? 3.5 : e.kind === 'boss' ? 2 : 10) * g.diff.alarm;
     if (e.alarmT > limit) g.raiseAlarm(e.x, e.y, 'radio');
   }
   const def = WEAPONS[e.weapon];

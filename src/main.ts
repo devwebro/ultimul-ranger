@@ -1,7 +1,7 @@
 import './style.css';
 import { Sound } from './audio';
 import { dist } from './core/math';
-import { Game } from './game/game';
+import { DIFFICULTY, Game } from './game/game';
 import { MISSIONS, grade } from './game/missions';
 import { emptyInput, type GEvent, type Input } from './game/types';
 import { WEAPONS } from './game/weapons';
@@ -132,7 +132,13 @@ function setMode(m: Mode) {
   if (m !== 'play') sound.setEngine(null, 0, 0);
 }
 
+function renderDiff() {
+  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#diff button'))) b.classList.toggle('on', b.dataset.v === save.difficulty);
+  $('diff-desc').textContent = DIFFICULTY[save.difficulty].desc;
+}
+
 function renderMenu() {
+  renderDiff();
   const box = $('missions');
   box.innerHTML = '';
   MISSIONS.forEach((m, i) => {
@@ -142,7 +148,7 @@ function renderMenu() {
     el.className = 'mcard' + (locked ? ' locked' : '');
     el.innerHTML = `<div class="num">${i + 1}</div>
       <div><div class="name">${m.name}</div><div class="place">${m.place}</div><div class="tod">${TOD_NAME[m.tod]}${m.rain ? ' · ploaie' : ''}</div></div>
-      <div class="grade">${locked ? '🔒' : best ? best.grade : ''}</div>`;
+      <div class="grade">${locked ? '🔒' : best ? best.grade : ''}${best && !locked && best.diff ? `<span class="gdiff">${best.diff}</span>` : ''}</div>`;
     if (!locked) el.addEventListener('click', () => openBrief(i));
     box.appendChild(el);
   });
@@ -161,7 +167,7 @@ function openBrief(i: number) {
   if (lo.medkits) gear.push(lo.medkits === 1 ? 'o trusă medicală' : `${lo.medkits} truse medicale`);
   if (lo.armor) gear.push('vestă antiglonț');
   $('brief-card').innerHTML = `
-    <div class="brief-head"><span class="tag">Misiunea ${i + 1}</span><span class="tod">${TOD_NAME[m.tod]}${m.rain ? ' · ploaie' : ''}</span></div>
+    <div class="brief-head"><span class="tag">Misiunea ${i + 1}</span><span class="tod">${TOD_NAME[m.tod]}${m.rain ? ' · ploaie' : ''} · ${DIFFICULTY[save.difficulty].name}</span></div>
     <h2>${m.name}</h2>
     <div class="cols">
       <div>${m.brief.map((p) => `<p>${p}</p>`).join('')}</div>
@@ -182,7 +188,7 @@ function openBrief(i: number) {
 
 function startMission(i: number) {
   missionIdx = i;
-  game = new Game(world, i, (Date.now() & 0xffff) + 1);
+  game = new Game(world, i, (Date.now() & 0xffff) + 1, save.difficulty);
   renderer.setGame(game);
   hud.reset();
   hud.mapOpen = false;
@@ -196,7 +202,7 @@ function startMission(i: number) {
 function showEnd() {
   const won = game.state === 'won';
   const gr = grade(game);
-  if (won) recordResult(save, missionIdx, { grade: gr.letter, score: gr.score, time: Math.round(game.time) });
+  if (won) recordResult(save, missionIdx, { grade: gr.letter, score: gr.score, time: Math.round(game.time), diff: game.diff.name });
   const mm = Math.floor(game.time / 60), ss = Math.floor(game.time % 60);
   const acc = game.stats.shots ? Math.round((game.stats.hits / game.stats.shots) * 100) : 0;
   const next = missionIdx + 1 < MISSIONS.length;
@@ -209,6 +215,7 @@ function showEnd() {
       <span>Eliminări pe furiș</span><span>${game.stats.stealthKills}</span>
       <span>Precizie</span><span>${acc}%</span>
       <span>Alarme</span><span>${game.stats.alarms}</span>
+      <span>Dificultate</span><span>${game.diff.name}</span>
       ${won ? game.optional.map((o) => `<span>${o.text}</span><span class="${o.ok ? 'ok' : 'no'}">${o.ok ? 'reușit' : 'ratat'}</span>`).join('') : ''}
     </div>
     <div class="row-end">
@@ -418,6 +425,13 @@ function bindUi() {
     m1.checked = m2.checked;
     sync();
   };
+  for (const b of Array.from(document.querySelectorAll<HTMLButtonElement>('#diff button'))) {
+    b.onclick = () => {
+      save.difficulty = b.dataset.v as typeof save.difficulty;
+      writeSave(save);
+      renderDiff();
+    };
+  }
   $('b-help').onclick = () => $('help').classList.remove('hidden');
   $('b-help2').onclick = () => $('help').classList.remove('hidden');
   $('b-help-close').onclick = () => $('help').classList.add('hidden');
